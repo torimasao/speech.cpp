@@ -1,0 +1,67 @@
+name: Build Windows speech.exe
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: "Build backend (vulkan = GPU対応 / cpu = CPU専用)"
+        required: true
+        default: "vulkan"
+        type: choice
+        options:
+          - vulkan
+          - cpu
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Vulkan SDK
+        if: inputs.backend == 'vulkan'
+        uses: humbletim/install-vulkan-sdk@v1.2
+        with:
+          version: 1.4.309.0
+
+      - name: Configure CMake (Vulkan)
+        if: inputs.backend == 'vulkan'
+        shell: pwsh
+        run: |
+          cmake -B build -DGGML_VULKAN=ON -DGGML_NATIVE=OFF
+
+      - name: Configure CMake (CPU only)
+        if: inputs.backend == 'cpu'
+        shell: pwsh
+        run: |
+          cmake -B build -DGGML_VULKAN=OFF -DGGML_NATIVE=OFF
+
+      - name: Build speech.cpp
+        shell: pwsh
+        run: |
+          cmake --build build --config Release -j
+
+      - name: Collect binaries
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Get-ChildItem -Path build -Recurse -File | Where-Object {
+            ($_.Name -eq 'speech.exe' -or $_.Extension -eq '.dll') -and $_.FullName -notmatch 'CMakeFiles'
+          } | ForEach-Object {
+            Copy-Item $_.FullName -Destination dist -Force
+          }
+          Get-ChildItem dist
+          if (-not (Test-Path dist\speech.exe)) {
+            throw "speech.exe was not found in dist/"
+          }
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: speech-windows-x64-${{ inputs.backend }}
+          path: dist/
+          retention-days: 7
