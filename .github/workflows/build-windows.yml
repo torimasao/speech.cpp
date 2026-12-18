@@ -28,11 +28,23 @@ jobs:
         with:
           version: 1.4.309.0
 
+      - name: Install SPIRV-Headers
+        if: inputs.backend == 'vulkan'
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP "SPIRV-Headers"
+          $bld = Join-Path $env:RUNNER_TEMP "SPIRV-Headers-build"
+          $dst = Join-Path $env:RUNNER_TEMP "SPIRV-Headers-install"
+          git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Headers.git $src
+          cmake -S $src -B $bld -DCMAKE_INSTALL_PREFIX="$dst" -DSPIRV_HEADERS_ENABLE_TESTS=OFF
+          cmake --install $bld
+
       - name: Configure CMake (Vulkan)
         if: inputs.backend == 'vulkan'
         shell: pwsh
         run: |
-          cmake -B build -DGGML_VULKAN=ON -DGGML_NATIVE=OFF
+          $spirvPrefix = Join-Path $env:RUNNER_TEMP "SPIRV-Headers-install"
+          cmake -B build -DGGML_VULKAN=ON -DGGML_NATIVE=OFF -DCMAKE_PREFIX_PATH="$spirvPrefix"
 
       - name: Configure CMake (CPU only)
         if: inputs.backend == 'cpu'
